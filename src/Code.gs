@@ -67,6 +67,7 @@ function onOpen() {
     .addSeparator()
     .addItem('Set API Key', 'setApiKey')
     .addItem('Remove API Key', 'removeApiKey')
+    .addItem('Set AI Model', 'setAiModel')
     .addSeparator()
     .addItem('Re-parse Selected Rows', 'reparseSelectedRows')
     .addItem('Test API Connection', 'testApiConnection')
@@ -395,4 +396,11 @@ function reportParse_(result, total) {
   if (result.errors.length) lines.push('', 'Problems:', result.errors.slice(0, 5).join('\n'));
   lines.push('', 'Next: select the rows you checked and use Apply Selected Rows to Pipeline.');
   SpreadsheetApp.getUi().alert(lines.join('\n'));
+}
+
+/** Provider from Settings, for the Set AI Model menu ("OpenAI", "Gemini" or ''). */
+function readProviderForModelMenu_() {
+  var sheet = SpreadsheetApp.getActive().getSheetByName(LC.SETTINGS_SHEET);
+  var value = sheet ? String(sheet.getRange(LC.PROVIDER_CELL).getValue()).trim() : '';
+  return value === 'OpenAI' || value === 'Gemini' ? value : '';
 }
