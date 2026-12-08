@@ -44,7 +44,7 @@ You use your own OpenAI or Google Gemini API key. No subscription, no per-seat p
 | Provider | Model | Rough cost per 1,000 emails* |
 | --- | --- | --- |
 | OpenAI | `gpt-6-luna` | about $0.25 |
-| Google Gemini | `gemini-2.5-flash` | about $1.00 (or $0 on Gemini's free tier, within its limits) |
+| Google Gemini | `gemini-3.5-flash-lite` | see [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing); a free tier may cover light use |
 
 \*Estimated from list prices when this was written, for a typical email of about 1,500 tokens. Check [OpenAI pricing](https://openai.com/api/pricing/) and [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing) for current rates.
 

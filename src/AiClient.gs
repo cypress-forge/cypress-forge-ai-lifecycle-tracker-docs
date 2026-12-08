@@ -13,7 +13,7 @@
 // the menu item "Set AI Model" to pick a newer one without editing code.
 var AI_MODELS = {
   OpenAI: 'gpt-6-luna',
-  Gemini: 'gemini-2.5-flash'
+  Gemini: 'gemini-3.5-flash-lite'
 };
 var AI_MODEL_PROPERTY_PREFIX = 'AI_MODEL_';
 
