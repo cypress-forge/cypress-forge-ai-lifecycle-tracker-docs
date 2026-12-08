@@ -9,10 +9,13 @@
  * @OnlyCurrentDoc
  */
 
+// Default models. Providers retire models over time; when that happens, use
+// the menu item "Set AI Model" to pick a newer one without editing code.
 var AI_MODELS = {
-  OpenAI: 'gpt-4o-mini',
+  OpenAI: 'gpt-6-luna',
   Gemini: 'gemini-2.5-flash'
 };
+var AI_MODEL_PROPERTY_PREFIX = 'AI_MODEL_';
 
 var AI_MAX_RETRIES = 3;
 
@@ -53,6 +56,20 @@ function callAiJson_(provider, apiKey, systemPrompt, userPrompt) {
 }
 
 function buildOpenAiRequest_(apiKey, systemPrompt, userPrompt) {
+  var model = getModel_('OpenAI');
+  var body = {
+    model: model,
+    response_format: { type: 'json_object' },
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt }
+    ]
+  };
+  if (isOlderOpenAiModel_(model)) {
+    body.temperature = 0.1;          // GPT-4 era models: low randomness.
+  } else {
+    body.reasoning_effort = 'none';  // Reasoning models: sorting needs no thinking tokens.
+  }
   return {
     url: 'https://api.openai.com/v1/chat/completions',
     options: {
@@ -60,23 +77,30 @@ function buildOpenAiRequest_(apiKey, systemPrompt, userPrompt) {
       contentType: 'application/json',
       headers: { Authorization: 'Bearer ' + apiKey },
       muteHttpExceptions: true,
-      payload: JSON.stringify({
-        model: AI_MODELS.OpenAI,
-        temperature: 0.1,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt }
-        ]
-      })
+      payload: JSON.stringify(body)
     }
   };
 }
 
+/** True for gpt-3.5 / gpt-4 family models, which take temperature, not reasoning_effort. */
+function isOlderOpenAiModel_(model) {
+  return /^gpt-(3|4)/i.test(model);
+}
+
 function buildGeminiRequest_(apiKey, systemPrompt, userPrompt) {
+  var model = getModel_('Gemini');
+  var generationConfig = {
+    temperature: 0.1,
+    responseMimeType: 'application/json'
+  };
+  if (/^gemini-2\.5/i.test(model)) {
+    // Gemini 2.5: sorting does not need "thinking" tokens; turning them off
+    // keeps it fast and cheap. Newer models use their own defaults.
+    generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  }
   return {
     url: 'https://generativelanguage.googleapis.com/v1beta/models/' +
-      AI_MODELS.Gemini + ':generateContent',
+      encodeURIComponent(model) + ':generateContent',
     options: {
       method: 'post',
       contentType: 'application/json',
@@ -86,13 +110,7 @@ function buildGeminiRequest_(apiKey, systemPrompt, userPrompt) {
       payload: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: 'application/json',
-          // Classification does not need "thinking" tokens; turning them off
-          // keeps Gemini 2.5 Flash fast and cheap.
-          thinkingConfig: { thinkingBudget: 0 }
-        }
+        generationConfig: generationConfig
       })
     }
   };
@@ -148,6 +166,10 @@ function describeHttpError_(provider, code, body) {
   if (code === 401 || code === 403) {
     return provider + ' rejected the API key (HTTP ' + code + '). Use Set API Key to ' +
       're-enter it, and check it belongs to ' + provider + '. ' + detail;
+  }
+  if (code === 404 || /model/i.test(detail) && code === 400) {
+    return provider + ' did not accept the model "' + getModel_(provider) + '" (HTTP ' + code +
+      '). It may have been retired. Use AI menu > Set AI Model to pick a current one. ' + detail;
   }
   if (code === 429) {
     return provider + ' rate limit or quota reached (HTTP 429). Wait a minute, ' +
@@ -228,4 +250,55 @@ function requireApiKey_(settingsSheet, legacyCell) {
     throw new Error('No API key saved yet. Use the menu item Set API Key first (see the Start Here tab).');
   }
   return key;
+}
+
+/* ------------------------------------------------------------------------ *
+ * Model choice
+ *
+ * Each provider has a default model (AI_MODELS above). A person can override
+ * it with the menu item "Set AI Model"; the choice is saved in their own User
+ * Properties, like the API key. Leave it blank to go back to the default.
+ * ------------------------------------------------------------------------ */
+
+/** Returns the model to use for a provider: the user's choice, else the default. */
+function getModel_(provider) {
+  var saved = PropertiesService.getUserProperties()
+    .getProperty(AI_MODEL_PROPERTY_PREFIX + provider);
+  return String(saved || AI_MODELS[provider] || '').trim();
+}
+
+/** True for a plausible model id: letters, digits, dots, dashes, underscores. */
+function isValidModelId_(id) {
+  return /^[a-z0-9][a-z0-9._-]{1,79}$/i.test(id);
+}
+
+/** Menu: choose a different model for the provider selected in Settings. */
+function setAiModel() {
+  var ui = SpreadsheetApp.getUi();
+  var provider = readProviderForModelMenu_();
+  if (!provider) {
+    ui.alert('Set the provider in Settings to "OpenAI" or "Gemini" first.');
+    return;
+  }
+  var current = getModel_(provider);
+  var answer = ui.prompt('Set AI Model (' + provider + ')',
+    'Current model: ' + current + ' (default: ' + AI_MODELS[provider] + ').\n\n' +
+    'Type a model name from ' + provider + '\'s model list to use it instead, ' +
+    'or leave this blank to go back to the default.',
+    ui.ButtonSet.OK_CANCEL);
+  if (answer.getSelectedButton() !== ui.Button.OK) return;
+
+  var typed = String(answer.getResponseText() || '').trim();
+  var props = PropertiesService.getUserProperties();
+  if (!typed) {
+    props.deleteProperty(AI_MODEL_PROPERTY_PREFIX + provider);
+    ui.alert('Using the default model: ' + AI_MODELS[provider] + '.');
+    return;
+  }
+  if (!isValidModelId_(typed)) {
+    ui.alert('"' + typed + '" does not look like a model name. Nothing was changed.');
+    return;
+  }
+  props.setProperty(AI_MODEL_PROPERTY_PREFIX + provider, typed);
+  ui.alert('Model set to ' + typed + '. Run Test API Connection to check it works.');
 }

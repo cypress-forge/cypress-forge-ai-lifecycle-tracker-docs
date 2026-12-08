@@ -14,6 +14,10 @@ Expected for a script inside your own copy. Click **Advanced > Go to ... (unsafe
 - Check `Settings!B3` matches the key: an OpenAI key (`sk-...`) won't work with `Gemini`, and the other way round.
 - For OpenAI, make sure the account has credit under **Billing**.
 
+## "did not accept the model" (HTTP 404 or 400)
+
+The provider has retired the model or doesn't offer it to your account. Use **AI Lifecycle Tools > Set AI Model** and type a current model name from your provider's model list ([OpenAI models](https://platform.openai.com/docs/models), [Gemini models](https://ai.google.dev/gemini-api/docs/models)), then run **Test API Connection**. Leave the box blank to go back to the default. Finished rows are kept; run the menu again to continue.
+
 ## "Rate limit or quota reached (HTTP 429)"
 
 Wait a minute and run again; finished rows are kept. Free tiers and new accounts have the lowest limits.
